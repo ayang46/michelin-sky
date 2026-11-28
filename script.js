@@ -408,78 +408,342 @@ function drawConstellations(s, world) {
 // =====================================================================
 // 4  SANKEY: price group → award
 // =====================================================================
+
 function drawSankey(d, N) {
-  const W = 1000, H = 560, top = 30, bot = 520, GAP = 18;
+  const W = 640, H = 560, top = 30, bot = 520, GAP = 18;
   const PR = [4, 3, 2, 1], AW = [3, 2, 1, 0];
-  const PLAB = { 4: "$$$$", 3: "$$$", 2: "$$", 1: "$" };
-  const ALAB = { 3: "★★★  3 stars", 2: "★★  2 stars", 1: "★  1 star", 0: "No star (Bib)" };
+
+  const PLAB = {
+    4: "$$$$",
+    3: "$$$",
+    2: "$$",
+    1: "$"
+  };
+
+  const ALAB = {
+    3: "★★★  3 stars",
+    2: "★★  2 stars",
+    1: "★  1 star",
+    0: "Bib Gourmand"
+  };
+
+  // Aggregate restaurants by price group and award.
   const rows = d.filter(r => r.price >= 1 && r.price <= 4);
   const NT = rows.length;
-  const ct = new Map(PR.map(p => [p, new Map(AW.map(a => [a, 0]))]));
-  rows.forEach(r => ct.get(r.price).set(r.stars, ct.get(r.price).get(r.stars) + 1));
-  const pTot = p => d3.sum(AW, a => ct.get(p).get(a)), aTot = a => d3.sum(PR, p => ct.get(p).get(a));
-  const k = (bot - top - GAP * 3) / NT;
-  const stack = (keys, tot) => { let y = top; return new Map(keys.map(key => { const h = tot(key) * k, o = { y0: y, y1: y + h }; y += h + GAP; return [key, o]; })); };
-  const L = stack(PR, pTot), R = stack(AW, aTot);
-  const XL0 = 150, XL1 = 172, XR0 = 778, XR1 = 800, XM = (XL1 + XR0) / 2;
 
-  const lcur = new Map(PR.map(p => [p, L.get(p).y0])), rcur = new Map(AW.map(a => [a, R.get(a).y0]));
+  const ct = new Map(
+    PR.map(p => [p, new Map(AW.map(a => [a, 0]))])
+  );
+
+  rows.forEach(r =>
+    ct.get(r.price).set(
+      r.stars,
+      ct.get(r.price).get(r.stars) + 1
+    )
+  );
+
+  const pTot = p => d3.sum(AW, a => ct.get(p).get(a));
+  const aTot = a => d3.sum(PR, p => ct.get(p).get(a));
+
+  // Calculate proportional node heights.
+  const k = (bot - top - GAP * 3) / NT;
+
+  const stack = (keys, tot) => {
+    let y = top;
+
+    return new Map(keys.map(key => {
+      const h = tot(key) * k;
+      const o = { y0: y, y1: y + h };
+      y += h + GAP;
+      return [key, o];
+    }));
+  };
+
+  const L = stack(PR, pTot);
+  const R = stack(AW, aTot);
+
+  const XL0 = 86, XL1 = 106;
+  const XR0 = 426, XR1 = 446;
+  const XM = (XL1 + XR0) / 2;
+
+  const lcur = new Map(PR.map(p => [p, L.get(p).y0]));
+  const rcur = new Map(AW.map(a => [a, R.get(a).y0]));
+
+  // Build the Sankey bands.
   const bands = [];
+
   PR.forEach(p => AW.forEach(a => {
-    const v = ct.get(p).get(a); if (!v) return;
-    const h = v * k, ya = lcur.get(p), yb = rcur.get(a);
-    lcur.set(p, ya + h); rcur.set(a, yb + h);
-    bands.push({ p, a, v, d: `M${XL1},${ya}C${XM},${ya} ${XM},${yb} ${XR0},${yb}L${XR0},${yb + h}C${XM},${yb + h} ${XM},${ya + h} ${XL1},${ya + h}Z` });
+    const v = ct.get(p).get(a);
+    if (!v) return;
+
+    const h = v * k;
+    const ya = lcur.get(p);
+    const yb = rcur.get(a);
+
+    lcur.set(p, ya + h);
+    rcur.set(a, yb + h);
+
+    bands.push({
+      p,
+      a,
+      v,
+      d: `M${XL1},${ya}C${XM},${ya} ${XM},${yb} ${XR0},${yb}L${XR0},${yb + h}C${XM},${yb + h} ${XM},${ya + h} ${XL1},${ya + h}Z`
+    });
   }));
 
-  const svg = d3.select("#sankey").attr("viewBox", `0 0 ${W} ${H}`);
+  const svg = d3.select("#sankey")
+    .attr("viewBox", `0 0 ${W} ${H}`);
+
   const defs = svg.append("defs");
-  const clips = new Map(AW.map(a => [a, defs.append("clipPath").attr("id", `clip-aw${a}`).append("rect")
-    .attr("x", XL1).attr("y", 0).attr("width", 0).attr("height", H)]));
-  const bsel = svg.append("g").selectAll("path").data(bands).join("path").attr("class", "band")
-    .attr("d", b => b.d).attr("fill", b => STAR_COLOR[b.a]).attr("clip-path", b => `url(#clip-aw${b.a})`).attr("opacity", 0.55)
-    .on("mousemove", (ev, b) => showTip(
-      `<b>${PLAB[b.p]} → ${ALAB[b.a].replace(/\s+/g, " ")}</b><br>${fmt(b.v)} restaurants<br><span class="tt-muted">${pct(b.v / pTot(b.p))} of ${PLAB[b.p]} restaurants · ${pct(b.v / aTot(b.a))} of ${ALAB[b.a].replace(/^[★\s]+/, "")}</span>`, ev))
-    .on("mouseleave", hideTip);
+
+  // Each award group is progressively revealed using a clip path.
+  const clips = new Map(AW.map(a => [
+    a,
+    defs.append("clipPath")
+      .attr("id", `clip-aw${a}`)
+      .append("rect")
+      .attr("x", XL1)
+      .attr("y", 0)
+      .attr("width", 0)
+      .attr("height", H)
+  ]));
+
+  let currentStep = 0;
+
+  const visible = b => AW.indexOf(b.a) < currentStep;
+
+  // Emphasize the current award, then balance all flows
+  // once the complete diagram is revealed.
+  const baseOpacity = b =>
+    currentStep === AW.length
+      ? 0.72
+      : AW.indexOf(b.a) === currentStep - 1
+        ? 0.85
+        : 0.3;
+
+  // Preserve small nonzero percentages in tooltips.
+  const exactPct = x =>
+    x > 0 && x < 0.001
+      ? "&lt;0.1%"
+      : d3.format(".1%")(x);
+
+  const bsel = svg.append("g")
+    .selectAll("path")
+    .data(bands)
+    .join("path")
+    .attr("class", "band")
+    .attr("d", b => b.d)
+    .attr("fill", b => STAR_COLOR[b.a])
+    .attr("clip-path", b => `url(#clip-aw${b.a})`)
+    .attr("opacity", 0.55)
+    .attr("pointer-events", "none")
+
+    // Highlight the selected flow.
+    .on("mouseenter", (ev, b) => {
+      if (!visible(b)) return;
+
+      bsel.attr("opacity", other =>
+        other === b ? 1 : 0.15
+      );
+    })
+
+    // Show the count and both relevant percentages.
+    .on("mousemove", (ev, b) => {
+      if (!visible(b)) return;
+
+      showTip(
+        `<b>${PLAB[b.p]} → ${ALAB[b.a]}</b><br>
+        ${fmt(b.v)} restaurants<br>
+        <span class="tt-muted">
+          ${exactPct(b.v / pTot(b.p))} of this price group<br>
+          ${exactPct(b.v / aTot(b.a))} of this award group
+        </span>`,
+        ev
+      );
+    })
+
+    // Restore the current scrolling state.
+    .on("mouseleave", () => {
+      hideTip();
+      bsel.attr("opacity", baseOpacity);
+    });
 
   const g = svg.append("g");
+
+  // Left-side price nodes and labels.
   PR.forEach(p => {
-    const n = L.get(p), yc = (n.y0 + n.y1) / 2;
-    g.append("rect").attr("x", XL0).attr("y", n.y0).attr("width", XL1 - XL0).attr("height", n.y1 - n.y0).attr("fill", C.ink);
-    g.append("text").attr("x", XL0 - 12).attr("y", yc - 2).attr("text-anchor", "end").attr("font-size", 20).attr("font-weight", 700).attr("fill", C.ink).text(PLAB[p]);
-    g.append("text").attr("x", XL0 - 12).attr("y", yc + 17).attr("text-anchor", "end").attr("font-size", 13).attr("fill", C.ink2).text(fmt(pTot(p)));
+    const n = L.get(p);
+    const yc = (n.y0 + n.y1) / 2;
+
+    g.append("rect")
+      .attr("x", XL0)
+      .attr("y", n.y0)
+      .attr("width", XL1 - XL0)
+      .attr("height", n.y1 - n.y0)
+      .attr("fill", C.ink);
+
+    g.append("text")
+      .attr("x", XL0 - 12)
+      .attr("y", yc - 2)
+      .attr("text-anchor", "end")
+      .attr("font-size", 20)
+      .attr("font-weight", 700)
+      .attr("fill", C.ink)
+      .text(PLAB[p]);
+
+    g.append("text")
+      .attr("x", XL0 - 12)
+      .attr("y", yc + 17)
+      .attr("text-anchor", "end")
+      .attr("font-size", 16)
+      .attr("fill", C.ink2)
+      .text(fmt(pTot(p)));
   });
-  // right labels pushed apart so the thin 3-star node doesn't collide
+
+  // Separate award labels to prevent overlap.
   let prev = -Infinity;
   const rlab = new Map();
-  AW.forEach(a => { const n = R.get(a); const yc = Math.max((n.y0 + n.y1) / 2, prev + 44); rlab.set(a, yc); prev = yc; });
-  const rg = g.selectAll("g.rn").data(AW).join("g").attr("class", "rn");
-  rg.append("rect").attr("x", XR0).attr("y", a => R.get(a).y0).attr("width", XR1 - XR0)
-    .attr("height", a => Math.max(2, R.get(a).y1 - R.get(a).y0)).attr("fill", a => (a ? STAR_COLOR[a] : C.muted));
-  rg.append("path").attr("fill", "none").attr("stroke", C.muted)
-    .attr("d", a => { const n = R.get(a), yc = (n.y0 + n.y1) / 2; return `M${XR1 + 2},${yc}L${XR1 + 14},${rlab.get(a)}`; })
-    .attr("opacity", a => (Math.abs(rlab.get(a) - (R.get(a).y0 + R.get(a).y1) / 2) > 2 ? 1 : 0));
-  rg.append("text").attr("x", XR1 + 18).attr("y", a => rlab.get(a) - 3).attr("font-size", 16).attr("font-weight", 700).attr("fill", C.ink).text(a => ALAB[a]);
-  rg.append("text").attr("x", XR1 + 18).attr("y", a => rlab.get(a) + 15).attr("font-size", 13).attr("fill", C.ink2).text(a => `${fmt(aTot(a))} restaurants`);
-  g.append("text").attr("x", XL0).attr("y", 14).attr("font-size", 11).attr("font-weight", 700).attr("letter-spacing", "0.08em").attr("fill", C.muted).text("PRICE");
-  g.append("text").attr("x", XR0).attr("y", 14).attr("font-size", 11).attr("font-weight", 700).attr("letter-spacing", "0.08em").attr("fill", C.muted).text("AWARD");
 
-  // step copy from the numbers
+  AW.forEach(a => {
+    const n = R.get(a);
+
+    const yc = Math.max(
+      (n.y0 + n.y1) / 2,
+      prev + 44
+    );
+
+    rlab.set(a, yc);
+    prev = yc;
+  });
+
+  const rg = g.selectAll("g.rn")
+    .data(AW)
+    .join("g")
+    .attr("class", "rn");
+
+  // Award nodes use the same colors as their incoming flows.
+  rg.append("rect")
+    .attr("x", XR0)
+    .attr("y", a => R.get(a).y0)
+    .attr("width", XR1 - XR0)
+    .attr("height", a =>
+      Math.max(2, R.get(a).y1 - R.get(a).y0)
+    )
+    .attr("fill", a => STAR_COLOR[a]);
+
+  rg.append("path")
+    .attr("fill", "none")
+    .attr("stroke", C.muted)
+    .attr("d", a => {
+      const n = R.get(a);
+      const yc = (n.y0 + n.y1) / 2;
+
+      return `M${XR1 + 2},${yc}L${XR1 + 14},${rlab.get(a)}`;
+    })
+    .attr("opacity", a =>
+      Math.abs(
+        rlab.get(a) - (R.get(a).y0 + R.get(a).y1) / 2
+      ) > 2 ? 1 : 0
+    );
+
+  rg.append("text")
+    .attr("x", XR1 + 18)
+    .attr("y", a => rlab.get(a) - 3)
+    .attr("font-size", 19)
+    .attr("font-weight", 700)
+    .attr("fill", C.ink)
+    .text(a => ALAB[a]);
+
+  rg.append("text")
+    .attr("x", XR1 + 18)
+    .attr("y", a => rlab.get(a) + 15)
+    .attr("font-size", 16)
+    .attr("fill", C.ink2)
+    .text(a => `${fmt(aTot(a))} restaurants`);
+
+  // Column headings.
+  g.append("text")
+    .attr("x", XL0)
+    .attr("y", 14)
+    .attr("font-size", 14)
+    .attr("font-weight", 700)
+    .attr("letter-spacing", "0.08em")
+    .attr("fill", C.muted)
+    .text("PRICE");
+
+  g.append("text")
+    .attr("x", XR0)
+    .attr("y", 14)
+    .attr("font-size", 14)
+    .attr("font-weight", 700)
+    .attr("letter-spacing", "0.08em")
+    .attr("fill", C.muted)
+    .text("AWARD");
+
+  // Calculate the narrative statistics from the dataset.
   const v = (p, a) => ct.get(p).get(a);
-  const cheap = pTot(1) + pTot(2), cheapStar = d3.sum([1, 2], p => d3.sum([1, 2, 3], a => v(p, a)));
-  const exp1 = v(3, 1) + v(4, 1);
-  document.getElementById("sk3").innerHTML = `<b>${v(4, 3)}</b> of the <b>${aTot(3)}</b> three-star restaurants come from the $$$$ band. ${v(1, 3) + v(2, 3) === 0 ? "Not one is $ or $$." : ""}`;
-  document.getElementById("sk2").innerHTML = `<b>${pct(v(4, 2) / aTot(2))}</b> of two-star restaurants are $$$$. Only <b>${v(1, 2) + v(2, 2)}</b> are $ or $$.`;
-  document.getElementById("sk1").innerHTML = `Even at one star, <b>${pct(exp1 / aTot(1))}</b> of restaurants are $$$ or $$$$.`;
-  document.getElementById("sk0").innerHTML = `Of <b>${fmt(cheap)}</b> cheap ($ or $$) restaurants, only <b>${cheapStar}</b> have any star. The cheap ones get a Bib Gourmand instead.`;
 
+  const cheap = pTot(1) + pTot(2);
+
+  const cheapStar = d3.sum(
+    [1, 2],
+    p => d3.sum([1, 2, 3], a => v(p, a))
+  );
+
+  const exp1 = v(3, 1) + v(4, 1);
+
+  document.getElementById("sk3").innerHTML =
+    `<b>${v(4, 3)}</b> of the <b>${aTot(3)}</b> three-star restaurants come from the $$$$ band.
+    ${v(1, 3) + v(2, 3) === 0 ? "Not one is $ or $$." : ""}`;
+
+  document.getElementById("sk2").innerHTML =
+    `<b>${pct(v(4, 2) / aTot(2))}</b> of two-star restaurants are $$$$.
+    Only <b>${v(1, 2) + v(2, 2)}</b> are $ or $$.`;
+
+  document.getElementById("sk1").innerHTML =
+    `Even at one star, <b>${pct(exp1 / aTot(1))}</b> of restaurants are $$$ or $$$$.`;
+
+  // Compare recognition rates within lower and higher price groups.
+  const expensive = pTot(3) + pTot(4);
+
+  const expensiveStar = d3.sum(
+    [3, 4],
+    p => d3.sum([1, 2, 3], a => v(p, a))
+  );
+
+  document.getElementById("sk0").innerHTML =
+    `Only <b>${exactPct(cheapStar / cheap)}</b> of $ or $$ restaurants in this dataset have a star
+    (${fmt(cheapStar)} of ${fmt(cheap)}), compared with
+    <b>${exactPct(expensiveStar / expensive)}</b> of $$$ or $$$$ restaurants.
+    Most of the lower-price group earned a Bib Gourmand.`;
+
+  // Preserve the original scroll-triggered animation sequence.
   scrolly("s4", step => {
+    currentStep = step;
+
+    hideTip();
+
+    bsel
+      .attr("pointer-events", b =>
+        visible(b) ? "visiblePainted" : "none"
+      )
+      .attr("opacity", baseOpacity);
+
     AW.forEach((a, i) => {
       const on = i < step;
-      clips.get(a).transition().duration((on ? 1100 : 400) * DUR).ease(d3.easeCubicInOut).attr("width", on ? XR0 - XL1 : 0);
+
+      clips.get(a)
+        .transition()
+        .duration((on ? 1100 : 400) * DUR)
+        .ease(d3.easeCubicInOut)
+        .attr("width", on ? XR0 - XL1 : 0);
     });
-    bsel.transition().duration(500 * DUR).attr("opacity", b => (AW.indexOf(b.a) === step - 1 ? 0.85 : 0.3));
-    rg.transition().duration(500 * DUR).attr("opacity", (a, i) => (step === 0 || i < step ? 1 : 0.35));
+
+    rg.transition()
+      .duration(500 * DUR)
+      .attr("opacity", (a, i) =>
+        step === 0 || i < step ? 1 : 0.35
+      );
   });
 }
 

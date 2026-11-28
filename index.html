@@ -143,30 +143,60 @@
     </p>
   </section>
 
+  
   <!-- ============ 4 SANKEY ============ -->
   <section class="chapter" id="s4">
     <div class="wrap intro">
       <p class="kicker reveal">4 &nbsp;·&nbsp; What a star costs</p>
       <h2 class="reveal">Follow the money:<br />the stars flow from the most expensive tables</h2>
       <p class="deck reveal">
-        On the left, every restaurant in the dataset sorted by price, from $ (cheapest) to $$$$.
+        On the left, restaurants in the dataset are grouped by price, from $$$$ (most expensive) to $.
         On the right, the award it got. Each band is a group of restaurants. The thicker the band, the more restaurants.
       </p>
     </div>
+
     <div class="scrolly wrap">
       <figure class="sticky">
         <svg id="sankey"></svg>
       </figure>
+
       <div class="steps">
-        <div class="step" data-step="0"><p class="step-k">Price on the left, award on the right</p><p>Each price group is about the same size, so cheap and expensive restaurants are both well covered.</p></div>
-        <div class="step" data-step="1" data-award="3"><p class="step-k"><span class="s3">★★★</span> Three stars</p><p id="sk3"></p></div>
-        <div class="step" data-step="2" data-award="2"><p class="step-k"><span class="s2">★★</span> Two stars</p><p id="sk2"></p></div>
-        <div class="step" data-step="3" data-award="1"><p class="step-k"><span class="s1">★</span> One star</p><p id="sk1"></p></div>
-        <div class="step" data-step="4" data-award="0"><p class="step-k">No star</p><p id="sk0"></p><p class="hint">Hover a band to see how many restaurants it holds.</p></div>
+        <div class="step" data-step="0">
+          <p class="step-k">Price on the left, award on the right</p>
+          <p>The bars show how many restaurants fall into each price or award category. Scroll to reveal where each price group ends up.</p>
+        </div>
+
+        <div class="step" data-step="1" data-award="3">
+          <p class="step-k"><span class="s3">★★★</span> Three stars</p>
+          <p id="sk3"></p>
+        </div>
+
+        <div class="step" data-step="2" data-award="2">
+          <p class="step-k"><span class="s2">★★</span> Two stars</p>
+          <p id="sk2"></p>
+        </div>
+
+        <div class="step" data-step="3" data-award="1">
+          <p class="step-k"><span class="s1">★</span> One star</p>
+          <p id="sk1"></p>
+        </div>
+
+        <div class="step" data-step="4" data-award="0">
+          <p class="step-k"><span class="bib">●</span> Bib Gourmand</p>
+          <p id="sk0"></p>
+          <p class="hint">Hover a band to highlight it and see its count and percentages.</p>
+        </div>
       </div>
     </div>
-    <p class="note wrap">Source: Michelin Guide restaurants dataset (Kaggle). Price uses each country's own currency symbol ($ € ¥ ฿), mapped to groups 1 to 4.</p>
+
+    <p class="note wrap">
+      Source: Michelin Guide restaurants dataset (Kaggle).
+      Price uses relative categories ($ to $$$$), not exact meal costs.
+      This dataset includes starred and Bib Gourmand restaurants only.
+    </p>
   </section>
+
+
 
   <!-- ============ 5 CIRCLE PACKING ============ -->
   <section class="chapter" id="s5">

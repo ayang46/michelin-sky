@@ -190,3 +190,32 @@ footer p { margin: 0 0 6px; }
   .step .hint { background: rgba(250, 248, 244, 0.96); }
   .legend-list { grid-template-columns: repeat(2, 1fr); }
 }
+
+/* ---------- Section 4: Sankey interactions ---------- */
+
+#s4 .band {
+  transition: opacity 0.2s ease;
+}
+
+/* Respect the user's reduced-motion preference. */
+@media (prefers-reduced-motion: reduce) {
+  #s4 .band {
+    transition: none;
+  }
+}
+
+/* Improve chart interaction and text focus on smaller screens. */
+@media (max-width: 820px) {
+  #s4 .steps {
+    pointer-events: none;
+  }
+
+  #s4 .step p {
+    pointer-events: auto;
+  }
+
+  #s4 .step:not(.active) {
+    opacity: 0.25;
+  }
+}
+
