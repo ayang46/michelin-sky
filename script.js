@@ -176,10 +176,8 @@ function drawWaffle(d, N) {
   let left = 1000 - d3.sum(cats, c => c.cells);
   cats.slice().sort((a, b) => (b.raw - b.cells) - (a.raw - a.cells)).slice(0, left).forEach(c => c.cells++);
 
-  const p3 = cats[0].n / N, h1n = Math.max(1, Math.round(p3 * 100));
-  d3.select("#h1").html(`Only ${h1n} in every 100 restaurants<br>in the Guide ${h1n === 1 ? "has" : "have"} three stars`);
+  d3.select("#h1").html("Three stars are rare<br> in the Michelin Guide.");
   fill("per", Math.round(N / 1000));
-  cats.forEach(c => fill(`c${c.k}`, fmt(c.cells)));
   d3.select("#n1").text(`Source: Michelin Guide restaurants dataset (Kaggle), ${fmt(N)} restaurants. 1 square ≈ ${Math.round(N / 1000)} restaurants. Star meanings: guide.michelin.com.`);
 
   const COLS = 50, CELL = 20, GAP = 3;
@@ -192,19 +190,107 @@ function drawWaffle(d, N) {
     .attr("fill", "#ECE8E0")
     .attr("opacity", 0);
 
-  const legend = d3.select("#waffle-legend").selectAll("div").data(cats).join("div")
-    .html(c => `<b><i style="background:${c.color}"></i>${c.label}</b>${fmt(c.n)} restaurants · ${(c.n / N * 100).toFixed(1)}%`);
+  // Create a minimal legend containing only category names and colors.
+const legend = d3.select("#waffle-legend")
+  .selectAll("div")
+  .data(cats)
+  .join("div")
+  .html(c => `
+    <b>
+      <i style="background:${c.color}"></i>
+      ${c.label}
+    </b>
+  `)
+  .style("cursor", "pointer")
+  .on("mouseenter", (event, c) => {
+    hoveredCategory = cats.indexOf(c);
+    updateWaffleState();
+
+    showTip(
+      `<b>${c.label}</b><br>
+       ${fmt(c.n)} restaurants<br>
+       <span class="tt-muted">${(c.n / N * 100).toFixed(1)}% of all restaurants</span>`,
+      event
+    );
+  })
+  .on("mousemove", (event, c) => {
+    showTip(
+      `<b>${c.label}</b><br>
+       ${fmt(c.n)} restaurants<br>
+       <span class="tt-muted">${(c.n / N * 100).toFixed(1)}% of all restaurants</span>`,
+      event
+    );
+  })
+  .on("mouseleave", () => {
+    hoveredCategory = null;
+    hideTip();
+    updateWaffleState();
+  });
+
+  // Track the active scroll step and hovered legend category.
+let currentStep = 0;
+let hoveredCategory = null;
+
+// Update the waffle chart based on scrolling or legend hovering.
+function updateWaffleState() {
+
+  // Update category colors.
+  rects.transition("color")
+    .duration(500 * DUR)
+    .attr("fill", c =>
+      c.ci < currentStep || c.ci === hoveredCategory
+        ? cats[c.ci].color
+        : "#ECE8E0"
+    );
+
+  // Update category emphasis.
+  rects.transition("focus")
+    .duration(500 * DUR)
+    .attr("opacity", c => {
+
+      // Hovering over a legend item temporarily highlights its category.
+      if (hoveredCategory !== null) {
+        return c.ci === hoveredCategory ? 1 : 0.15;
+      }
+
+      // Show the complete grid at the beginning and end.
+      if (currentStep === 0 || currentStep > cats.length) return 1;
+
+      // Otherwise, highlight the category introduced in this scroll step.
+      return c.ci === currentStep - 1 ? 1 : 0.25;
+    });
+}
 
   let shown = false;
+
   scrolly("s1", step => {
+
+    // Stop previous color and spotlight transitions.
+    rects.interrupt("focus")
+      .interrupt("color");
+
+    // Track the current scroll stage.
+    currentStep = step;
+
+    // Reveal all squares the first time the chart enters view.
     if (!shown) {
       shown = true;
-      rects.transition().duration(500 * DUR).delay((_, i) => (i % COLS) * 12 * DUR + Math.floor(i / COLS) * 18 * DUR).attr("opacity", 1);
+
+      rects.transition()
+        .duration(500 * DUR)
+        .delay((_, i) =>
+          (i % COLS) * 12 * DUR +
+          Math.floor(i / COLS) * 18 * DUR
+        )
+        .attr("opacity", 1);
     }
-    rects.transition("color").duration(600 * DUR)
-      .delay(c => (c.ci === step - 1 ? c.j * 0.8 * DUR : 0))
-      .attr("fill", c => (c.ci < step ? cats[c.ci].color : "#ECE8E0"));
+
+    // Apply the current scroll-stage colors and highlighting.
+    updateWaffleState();
+
+    // Update the legend to match the scrolling stage.
     legend.classed("on", (_, i) => i < step);
+
   });
 }
 
