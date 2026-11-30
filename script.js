@@ -301,7 +301,7 @@ function drawTree(d, s, N, NS) {
   const noStar = N - NS;
   d3.select("#h2").html(`Secret inspectors decide, and ${Math.round((noStar / N) * 100)} of every 100<br>restaurants in the Guide never get a star`);
 
-  const W = 1000, X = { root: 95, a: 275, b: 485, c: 790 };
+  const W = 1000, X = {root: 100, a: 280, b: 470, c: 810};
   const LW = n => Math.max(1.5, (38 * n) / N);
   const levels = [
     { k: 3, label: "★★★  Three stars", mean: '"worth a special journey"' },
@@ -933,3 +933,113 @@ function setupPoll() {
   btns.on("click", function () { pick(this.dataset.vote); try { localStorage.setItem("michelin-vote", this.dataset.vote); } catch (e) {} });
   try { const v = localStorage.getItem("michelin-vote"); if (v) pick(v); } catch (e) {}
 }
+
+
+// ---------- closing section starfield ----------
+(function endStarfield() {
+  const cv = document.getElementById("end-starfield");
+  if (!cv) return;
+
+  const ctx = cv.getContext("2d");
+  let stars = [];
+
+  function resize() {
+    const dpr = window.devicePixelRatio || 1;
+
+    cv.width = cv.offsetWidth * dpr;
+    cv.height = cv.offsetHeight * dpr;
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    stars = Array.from({
+      length: Math.round(cv.offsetWidth * cv.offsetHeight / 3500)
+    }, () => ({
+      x: Math.random() * cv.offsetWidth,
+      y: Math.random() * cv.offsetHeight,
+      r: 0.2 + Math.random() * 1.5,
+      phase: Math.random() * Math.PI * 2,
+      speed: 0.5 + Math.random() * 1.5,
+      brightness: 0.25 + Math.random() * 0.75
+    }));
+  }
+
+  function draw(t) {
+    ctx.clearRect(0, 0, cv.offsetWidth, cv.offsetHeight);
+
+    for (const s of stars) {
+      ctx.globalAlpha = s.brightness *
+        (0.25 + 0.75 *
+        (0.5 + 0.5 * Math.sin(s.phase + t / 1000 * s.speed)));
+
+      ctx.fillStyle = s.r > 1.2 ? "#E8B44A" : "#FFF1C9";
+
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.globalAlpha = 1;
+
+    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      requestAnimationFrame(draw);
+    }
+  }
+
+  resize();
+
+  window.addEventListener("resize", () => {
+    resize();
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      draw(0);
+    }
+  });
+
+  requestAnimationFrame(draw);
+})();
+
+// ---------- michelin star constellation ----------
+(function michelinConstellation() {
+  const svg = d3.select("#michelin-constellation");
+  if (svg.empty()) return;
+
+  const petals = d3.range(6).map(i => {
+    return {
+      rotation: i * 60
+    };
+  });
+
+  const group = svg.append("g")
+    .attr("transform", "translate(150,150)");
+
+  const petalPath =
+    "M -24,-38 C -95,-165 95,-165 24,-38";
+
+  petals.forEach(petal => {
+    const g = group.append("g")
+      .attr("transform", `rotate(${petal.rotation})`);
+
+    const path = g.append("path")
+      .attr("d", petalPath)
+      .attr("fill", "none")
+      .attr("class", "constellation-line")
+      .style("stroke-width", 1.2);
+
+    const length = path.node().getTotalLength();
+
+    const points = d3.range(13).map(i =>
+      path.node().getPointAtLength(length * i / 12)
+    );
+
+    g.selectAll("circle")
+      .data(points)
+      .join("circle")
+      .attr("class", "constellation-star")
+      .attr("cx", d => d.x)
+      .attr("cy", d => d.y)
+      .attr("r", () => 1.2 + Math.random() * 2)
+      .style("animation-delay", () =>
+        `${Math.random() * -5}s`)
+      .style("animation-duration", () =>
+        `${2 + Math.random() * 4}s`);
+  });
+})();
