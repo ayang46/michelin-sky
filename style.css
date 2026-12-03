@@ -186,7 +186,13 @@ h3 { font-size: 26px; }
 }
 .poll button:hover { border-color: var(--gold); }
 .poll button.on { background: var(--gold); color: var(--night); border-color: var(--gold); font-weight: 700; }
-#poll-result { color: var(--gold); min-height: 1.6em; margin-top: 20px; font-size: 15px; }
+#poll-result {
+  color: var(--gold);
+  min-height: 1.6em;
+  margin-top: 20px;
+  font-size: 15px;
+  opacity: 0;
+}
 
 footer { padding: 32px 24px 48px; font-size: 12.5px; color: var(--muted); }
 footer p { margin: 0 0 6px; }
@@ -244,7 +250,28 @@ footer p { margin: 0 0 6px; }
   right: 30px;
   width: 28%;
   max-width: 300px;
-  pointer-events: none;
+  pointer-events: auto;
+  cursor: pointer;
+  transform-origin: center;
+  transform: perspective(700px)
+    rotateX(var(--tilt-x, 0deg))
+    rotateY(var(--tilt-y, 0deg));
+  transition: transform 0.25s ease-out;
+  will-change: transform;
+}
+
+/* Spin while the cursor is over the constellation */
+#michelin-constellation.spinning {
+  animation: constellationSpin 8s linear infinite;
+}
+
+@keyframes constellationSpin {
+  from {
+    rotate: 0deg;
+  }
+  to {
+    rotate: 360deg;
+  }
 }
 
 .constellation-line {
@@ -257,6 +284,22 @@ footer p { margin: 0 0 6px; }
   fill: #FFF1C9;
   filter: drop-shadow(0 0 5px #E8B44A);
   animation: constellationTwinkle 3s ease-in-out infinite alternate;
+  transition: filter 0.2s ease, opacity 0.2s ease;
+}
+
+#michelin-constellation.spinning .constellation-star {
+  animation: constellationSparkle 0.8s ease-in-out infinite alternate;
+}
+
+@keyframes constellationSparkle {
+  from {
+    opacity: 0.3;
+    filter: drop-shadow(0 0 2px #E8B44A);
+  }
+  to {
+    opacity: 1;
+    filter: drop-shadow(0 0 9px #FFD878);
+  }
 }
 
 @keyframes constellationTwinkle {
@@ -279,6 +322,13 @@ footer p { margin: 0 0 6px; }
   .constellation-star {
     animation: none;
   }
+
+  #michelin-constellation,
+  #michelin-constellation.spinning {
+    animation: none;
+    transition: none;
+    transform: none;
+  }
 }
 
 /* ---------- improved tree visualization ---------- */
@@ -299,4 +349,25 @@ footer p { margin: 0 0 6px; }
 #tree {
   width: 100%;
   overflow: visible;
+}
+
+/* Larger Section 5 circle-packing visualization */
+@media (min-width: 821px) {
+  #s5 .scrolly {
+    max-width: 1440px;
+    grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
+    gap: 30px;
+  }
+
+  #s5 .sticky {
+    height: 90vh;
+  }
+
+  #s5 .step p {
+    font-size: 19px;
+  }
+
+  #s5 .step .step-k {
+    font-size: 27px;
+  }
 }

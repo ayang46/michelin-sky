@@ -190,6 +190,38 @@ function drawWaffle(d, N) {
     .attr("fill", "#ECE8E0")
     .attr("opacity", 0);
 
+// Show the category tooltip when hovering over a waffle square.
+rects
+  .style("cursor", "pointer")
+  .on("mouseenter", (event, cell) => {
+    const c = cats[cell.ci];
+
+    hoveredCategory = cell.ci;
+    updateWaffleState();
+
+    showTip(
+      `<b>${c.label}</b><br>
+       ${fmt(c.n)} restaurants<br>
+       <span class="tt-muted">${(c.n / N * 100).toFixed(1)}% of all restaurants</span>`,
+      event
+    );
+  })
+  .on("mousemove", (event, cell) => {
+    const c = cats[cell.ci];
+
+    showTip(
+      `<b>${c.label}</b><br>
+       ${fmt(c.n)} restaurants<br>
+       <span class="tt-muted">${(c.n / N * 100).toFixed(1)}% of all restaurants</span>`,
+      event
+    );
+  })
+  .on("mouseleave", () => {
+    hoveredCategory = null;
+    hideTip();
+    updateWaffleState();
+  });
+
   // Create a minimal legend containing only category names and colors.
 const legend = d3.select("#waffle-legend")
   .selectAll("div")
@@ -327,14 +359,38 @@ function drawTree(d, s, N, NS) {
 
   const links = [], nodes = [];
   nodes.push({ depth: 0, x: X.root, y: yRoot, r: 9, fill: C.ink, title: "The Guide", sub: fmt(N), anchor: "end" });
-  links.push({ depth: 1, d: link(X.root, yRoot, X.a, yStar), w: LW(NS), c: "#D9C79A" });
-  links.push({ depth: 1, d: link(X.root, yRoot, X.a, yNo), w: LW(noStar), c: "#CFCBC2" });
+  links.push({
+  depth: 1,
+  d: link(X.root, yRoot, X.a, yStar),
+  w: LW(NS),
+  c: "#D9C79A",
+  
+});
+
+links.push({
+  depth: 1,
+  d: link(X.root, yRoot, X.a, yNo),
+  w: LW(noStar),
+  c: "#CFCBC2",
+});
   nodes.push({ depth: 1, x: X.a, y: yStar, r: 8, fill: C.ink, title: "Starred", sub: `${fmt(NS)}  (${pct(NS / N)})`, anchor: "end" });
   nodes.push({ depth: 1, x: X.a, y: yNo, r: 8, fill: C.ink, title: "No star", sub: `${fmt(noStar)}  (${pct(noStar / N)})`, anchor: "end" });
-  nodes.push({ depth: 2, x: X.b, y: yNo, r: 7, fill: C.bib, title: "Bib Gourmand", sub: `${fmt(noStar)} restaurants · "good food at a fair price"` });
-  links.push({ depth: 2, d: link(X.a, yNo, X.b, yNo), w: LW(noStar), c: "#CFCBC2" });
+  nodes.push({ depth: 2, x: X.b, y: yNo, r: 7, fill: C.bib, title: "Bib Gourmand", sub: `${fmt(noStar)} restaurants · "quality food at a fair price"`, branch: "noStar" });
+  links.push({
+  depth: 2,
+  d: link(X.a, yNo, X.b, yNo),
+  w: LW(noStar),
+  c: "#CFCBC2",
+  branch: "noStar"
+});
   levels.forEach(l => {
-    links.push({ depth: 2, d: link(X.a, yStar, X.b, l.y), w: LW(l.n), c: "#D9C79A" });
+    links.push({
+  depth: 2,
+  d: link(X.a, yStar, X.b, l.y),
+  w: LW(l.n),
+  c: "#D9C79A",
+  branch: "starred"
+});
     nodes.push({ depth: 2, x: X.b, y: l.y, r: 7, fill: STAR_COLOR[l.k], title: l.label, sub: `${fmt(l.n)} restaurants · ${l.mean}`, level: l.k });
     l.kids.forEach(k => {
       links.push({ depth: 3, d: link(X.b, l.y, X.c, k.y), w: LW(k.n), c: "#E6DCC1", level: l.k });
@@ -348,7 +404,18 @@ function drawTree(d, s, N, NS) {
     .attr("stroke-dasharray", l => `${l.len} ${l.len}`).attr("stroke-dashoffset", l => l.len);
 
   const nsel = gn.selectAll("g").data(nodes).join("g")
-    .attr("class", n => `tree-node${n.depth === 2 && n.level ? " clickable" : ""}`)
+    .attr("class", n =>
+  `tree-node${(
+    n.depth === 0 ||
+    (n.depth === 1) ||
+    (n.depth === 2 && n.level)
+  ) ? " clickable" : ""}`
+)
+.style("cursor", n =>
+  n.depth === 0 || n.depth === 1 || (n.depth === 2 && n.level)
+    ? "pointer"
+    : "default"
+)
     .attr("transform", n => `translate(${n.x},${sy(n.y)})`).attr("opacity", 0);
   nsel.append("circle").attr("r", n => n.r).attr("fill", n => n.fill).attr("stroke", "#fff").attr("stroke-width", 1.5);
   nsel.filter(n => !n.leaf).append("text").attr("x", n => (n.anchor === "end" ? -14 : 14)).attr("y", -5)
@@ -362,8 +429,28 @@ function drawTree(d, s, N, NS) {
     .attr("letter-spacing", "0.08em").attr("fill", C.muted).attr("opacity", 0).text("TOP 3 COUNTRIES (restaurants)");
 
   let step = -1;
-  const collapsed = new Set();
-  const visible = e => e.depth <= step && !(e.depth === 3 && collapsed.has(e.level));
+const collapsed = new Set();
+
+const visible = e => {
+  if (e.depth > step) return false;
+
+  // The Guide controls everything downstream.
+  if (collapsed.has("guide") && e.depth > 0) return false;
+
+  // Starred controls all three star-level branches.
+  if (
+    collapsed.has("starred") &&
+    (e.branch === "starred" || e.depth === 2 && e.level || e.depth === 3)
+  ) return false;
+
+  // No star controls the Bib Gourmand branch.
+  if (collapsed.has("noStar") && e.branch === "noStar") return false;
+
+  // Individual star levels control their country branches.
+  if (e.depth === 3 && collapsed.has(e.level)) return false;
+
+  return true;
+};
   function update() {
     lsel.each(function (l) {
       const on = visible(l);
@@ -376,13 +463,45 @@ function drawTree(d, s, N, NS) {
       .attr("opacity", n => (visible(n) ? 1 : 0));
     nsel.filter(n => n.level && n.depth === 2).select("circle")
       .attr("stroke", n => (collapsed.has(n.level) ? n.fill : "#fff")).attr("stroke-width", n => (collapsed.has(n.level) ? 4 : 1.5));
-    head.transition().duration(500 * DUR).attr("opacity", step >= 3 ? 1 : 0);
-  }
-  nsel.filter(n => n.level && n.depth === 2).on("click", (_, n) => {
+  head.transition()
+    .duration(300 * DUR)
+    .attr("opacity", step >= 3 && !collapsed.has("guide") && !collapsed.has("starred") ? 1 : 0);
+    }
+  nsel.filter(n => n.depth === 1 && n.title === "Starred")
+  .on("click", () => {
     if (step < 3) return;
-    collapsed.has(n.level) ? collapsed.delete(n.level) : collapsed.add(n.level);
+
+    collapsed.has("starred")
+      ? collapsed.delete("starred")
+      : collapsed.add("starred");
+
     update();
   });
+  nsel.filter(n =>
+  n.depth === 0 ||
+  n.depth === 1 ||
+  (n.depth === 2 && n.level)
+).on("click", (_, n) => {
+  if (step < 3) return;
+
+  let key;
+
+  if (n.depth === 0) {
+    key = "guide";
+  } else if (n.depth === 1 && n.title === "Starred") {
+    key = "starred";
+  } else if (n.depth === 1 && n.title === "No star") {
+    key = "noStar";
+  } else {
+    key = n.level;
+  }
+
+  collapsed.has(key)
+    ? collapsed.delete(key)
+    : collapsed.add(key);
+
+  update();
+});
   scrolly("s2", i => { step = i; update(); });
 }
 
@@ -394,6 +513,7 @@ function drawConstellations(s, world) {
   const land = topojson.feature(world, world.objects.countries);
   land.features = land.features.filter(f => f.id !== "010"); // drop Antarctica
   const proj = d3.geoEqualEarth().fitExtent([[6, 6], [W - 6, H - 6]], land);
+  proj.scale(proj.scale() * 1.12).translate([W / 2 - 35, H / 2]);
   const path = d3.geoPath(proj);
   const svg = d3.select("#cons").attr("viewBox", `0 0 ${W} ${H}`);
   svg.append("path").attr("d", path(land)).attr("fill", "#18203F").attr("stroke", "#232B4E").attr("stroke-width", 0.5);
@@ -417,6 +537,26 @@ function drawConstellations(s, world) {
         if (!best || dist < best.dist) best = { i, j, dist };
       }));
       inTree.add(best.j); edges.push([nodes[best.i], nodes[best.j]]);
+    }
+    // Add an extra USA–Canada connection for French cuisine
+    // Custom USA connections
+    if (fam === "French" || fam === "Italian") {
+      const usa = nodes.find(n => n.country === "USA");
+      const canada = nodes.find(n => n.country === "Canada");
+
+      if (usa && canada) {
+        if (fam === "Italian") {
+          // Remove the automatically generated USA connection
+          for (let i = edges.length - 1; i >= 0; i--) {
+            if (edges[i][0].country === "USA" || edges[i][1].country === "USA") {
+              edges.splice(i, 1);
+            }
+          }
+        }
+
+        // Connect USA directly to Canada
+        edges.push([usa, canada]);
+      }
     }
     const abroad = g.filter(r => r.country !== HOME[fam]);
     const topAway = nodes.filter(n => n.country !== HOME[fam]).sort((a, b) => b.n - a.n)[0];
@@ -448,7 +588,7 @@ function drawConstellations(s, world) {
         .call(en => en.transition().delay((_, i) => (500 + i * 40) * DUR).duration(500 * DUR)
           .attr("x2", e => e[1].x).attr("y2", e => e[1].y)),
       update => update,
-      exit => exit.transition().duration(300 * DUR).attr("stroke-opacity", 0).remove()
+      exit => exit.remove()
     );
 
     // points keyed by country so shared countries glide and resize
@@ -779,8 +919,8 @@ function drawSankey(d, N) {
   const exp1 = v(3, 1) + v(4, 1);
 
   document.getElementById("sk3").innerHTML =
-    `<b>${v(4, 3)}</b> of the <b>${aTot(3)}</b> three-star restaurants come from the $$$$ band.
-    ${v(1, 3) + v(2, 3) === 0 ? "Not one is $ or $$." : ""}`;
+    `<b>${v(4, 3)}</b> of the <b>${aTot(3)}</b> three-star restaurants belong to the $$$$ band.
+    ${v(1, 3) + v(2, 3) === 0 ? "Not a single one is $ or $$." : ""}`;
 
   document.getElementById("sk2").innerHTML =
     `<b>${pct(v(4, 2) / aTot(2))}</b> of two-star restaurants are $$$$.
@@ -801,7 +941,7 @@ function drawSankey(d, N) {
     `Only <b>${exactPct(cheapStar / cheap)}</b> of $ or $$ restaurants in this dataset have a star
     (${fmt(cheapStar)} of ${fmt(cheap)}), compared with
     <b>${exactPct(expensiveStar / expensive)}</b> of $$$ or $$$$ restaurants.
-    Most of the lower-price group earned a Bib Gourmand.`;
+    The majority of the lower-price group earned a Bib Gourmand.`;
 
   // Preserve the original scroll-triggered animation sequence.
   scrolly("s4", step => {
@@ -847,7 +987,7 @@ function drawPack(s, TOT) {
   const reg = Object.fromEntries(regions.map(r => [r.data.region, r.value]));
   const eu = reg.Europe || 0, share = eu / TOT;
   if (Math.abs(share - 2 / 3) > 0.04) d3.select("#h5").html(`Europe holds ${pct(share)} of all Michelin stars.<br>Africa holds none.`);
-  d3.select("#d5").text(`Each big circle is a part of the world, and each circle inside it is one country. Circle area shows how many of the ${fmt(TOT)} stars it holds.`);
+  d3.select("#d5").text(`Each big circle represents a part of the world, and each circle inside represents one country. Circle area correlates to how many of the ${fmt(TOT)} stars it holds.`);
   const euCountries = regions.find(r => r.data.region === "Europe").children.length;
   document.getElementById("pk0").innerHTML = `Europe's <b>${euCountries}</b> countries in the Guide hold <b>${fmt(eu)}</b> of the ${fmt(TOT)} stars (${pct(share)}).`;
   const others = ["Asia", "North America", "Latin America", "Oceania"].filter(r => reg[r]);
@@ -868,10 +1008,28 @@ function drawPack(s, TOT) {
   const csel = g.selectAll("g.cty").data(leaves).join("g").attr("class", "cty").attr("transform", n => `translate(${n.x},${n.y})`);
   csel.append("circle").attr("r", 0).attr("fill", n => col(n.value)).attr("stroke", "#fff").attr("stroke-width", 0.8);
   const lab = csel.filter(n => n.r > 22).append("g").attr("opacity", 0).attr("pointer-events", "none");
-  lab.append("text").attr("text-anchor", "middle").attr("y", n => -n.r * 0.05).attr("font-weight", 700)
-    .attr("font-size", n => Math.min(15, 6 + n.r * 0.22)).attr("fill", n => (tcol(n.value) > 0.45 ? "#fff" : C.ink)).text(n => nameOf(n.data.country));
+  lab.append("text").attr("text-anchor", "middle")
+    .attr("x", n =>
+      nameOf(n.data.country) === "Hong Kong" ? 0 : 0
+    )
+    .attr("y", n => -n.r * 0.05)
+    .attr("font-weight", 700)
+    .attr("font-size", n => {
+      const country = nameOf(n.data.country);
+      if (country === "Hong Kong") return 11;
+      if (country === "Switzerland") return 11;
+      return Math.min(18, 7 + n.r * 0.26);
+    })
+    .attr("fill", n =>
+      nameOf(n.data.country) === "Switzerland"
+        ? "#000"
+        : (tcol(n.value) > 0.45 ? "#fff" : C.ink)
+    )
+    .text(n => nameOf(n.data.country));
   lab.append("text").attr("text-anchor", "middle").attr("y", n => n.r * 0.32)
-    .attr("font-size", n => Math.min(13, 5.5 + n.r * 0.18)).attr("fill", n => (tcol(n.value) > 0.45 ? "#fff" : C.ink2)).text(n => fmt(n.value));
+    .attr("font-size", n => Math.min(15, 6.5 + n.r * 0.21)).attr("fill", n => (tcol(n.value) > 0.45 ? "#fff" : C.ink2)).text(n => fmt(n.value));
+  // Keep all country labels above neighboring circles
+  lab.raise(); 
   csel.on("mousemove", (ev, n) => showTip(`<b>${nameOf(n.data.country)}</b> · ${fmt(n.value)} stars<br><span class="tt-muted">${n.data.region}</span><br>${topList(n.data.rows)}`, ev))
     .on("mouseleave", hideTip);
 
@@ -885,25 +1043,34 @@ function drawPack(s, TOT) {
       const a = Math.atan2(n.y - D / 2, n.x - D / 2), ex = n.x + Math.cos(a) * n.r, ey = n.y + Math.sin(a) * n.r;
       x = n.x + Math.cos(a) * (n.r + 34); y = n.y + Math.sin(a) * (n.r + 34);
       anchor = Math.cos(a) > 0.3 ? "start" : Math.cos(a) < -0.3 ? "end" : "middle";
-      el.append("line").attr("x1", ex).attr("y1", ey).attr("x2", x).attr("y2", y).attr("stroke", C.muted);
-      x += anchor === "start" ? 4 : anchor === "end" ? -4 : 0;
-    }
-    el.append("text").attr("x", x).attr("y", y).attr("text-anchor", anchor).attr("font-size", 13).attr("font-weight", 700).attr("fill", C.ink).text(txt);
-    el.append("text").attr("x", x).attr("y", y + 16).attr("text-anchor", anchor).attr("font-size", 12).attr("fill", C.ink2).text(sub);
+      const lineLength = n.data.region === "Oceania" ? 18 : 34;
+      const lineEndX = n.x + Math.cos(a) * (n.r + lineLength);
+      const lineEndY = n.y + Math.sin(a) * (n.r + lineLength);
+
+      el.append("line")
+        .attr("x1", ex)
+        .attr("y1", ey)
+        .attr("x2", lineEndX)
+        .attr("y2", lineEndY)
+        .attr("stroke", C.muted);
+            x += anchor === "start" ? 4 : anchor === "end" ? -4 : 0;
+          }
+    el.append("text").attr("x", x).attr("y", y).attr("text-anchor", anchor).attr("font-size", 16).attr("font-weight", 700).attr("fill", C.ink).text(txt);
+    el.append("text").attr("x", x).attr("y", y + 16).attr("text-anchor", anchor).attr("font-size", 14).attr("fill", C.ink2).text(sub);
   });
 
   // Africa: a ghost circle on the right
   const ax = 820, ay = 200;
   const ghost = svg.append("g").attr("opacity", 0);
-  ghost.append("text").attr("x", ax).attr("y", ay - 108).attr("text-anchor", "middle").attr("font-size", 12).attr("font-weight", 700)
+  ghost.append("text").attr("x", ax).attr("y", ay - 108).attr("text-anchor", "middle").attr("font-size", 15).attr("font-weight", 700)
     .attr("letter-spacing", "0.08em").attr("fill", C.alert).text("AND AFRICA?");
-  const ring = ghost.append("circle").attr("cx", ax).attr("cy", ay).attr("r", 80).attr("fill", "none").attr("stroke", C.alert)
+  const ring = ghost.append("circle").attr("cx", ax).attr("cy", ay).attr("r", 95).attr("fill", "none").attr("stroke", C.alert)
     .attr("stroke-width", 2).attr("stroke-dasharray", "7 5");
   ghost.append("text").attr("x", ax).attr("y", ay + 4).attr("text-anchor", "middle").attr("font-family", "Crimson Text, serif")
-    .attr("font-size", 38).attr("font-weight", 700).attr("fill", C.alert).text("0 stars");
-  ghost.append("text").attr("x", ax).attr("y", ay + 30).attr("text-anchor", "middle").attr("font-size", 12.5).attr("fill", C.ink2).text("no African country is in the Guide");
-  const key = svg.append("text").attr("x", 700).attr("y", 420).attr("font-size", 12.5).attr("fill", C.ink2).attr("opacity", 0);
-  ["Darker circle = more stars.", "Small unlabelled circles are", "countries with few stars."].forEach((t, i) => key.append("tspan").attr("x", 700).attr("dy", i ? 18 : 0).text(t));
+    .attr("font-size", 44).attr("font-weight", 700).attr("fill", C.alert).text("0 stars");
+  ghost.append("text").attr("x", ax).attr("y", ay + 30).attr("text-anchor", "middle").attr("font-size", 14).attr("fill", C.ink2).text("no African country is recognized in the Guide");
+  const key = svg.append("text").attr("x", 700).attr("y", 420).attr("font-size", 14).attr("fill", C.ink2).attr("opacity", 0);
+  ["Darker circle = more stars.", "Small unlabeled circles are", "countries with few stars."].forEach((t, i) => key.append("tspan").attr("x", 700).attr("dy", i ? 18 : 0).text(t));
 
   scrolly("s5", step => {
     const showReg = n => step >= 1 || n.data.region === "Europe";
@@ -914,7 +1081,7 @@ function drawPack(s, TOT) {
     lab.transition().delay(600 * DUR).duration(400 * DUR).attr("opacity", n => (showReg(n) ? 1 : 0));
     rl.transition().delay(700 * DUR).duration(400 * DUR).attr("opacity", n => (showReg(n) ? (step === 2 ? 0.3 : 1) : 0));
     ghost.transition().duration(600 * DUR).attr("opacity", step >= 3 ? 1 : 0);
-    ring.transition().duration(1200 * DUR).attr("r", step >= 3 ? 80 : 20);
+    ring.transition().duration(1200 * DUR).attr("r", step >= 3 ? 95 : 20);
     key.transition().duration(600 * DUR).attr("opacity", step >= 1 ? 1 : 0);
   });
 }
@@ -924,14 +1091,58 @@ function drawPack(s, TOT) {
 // =====================================================================
 function setupPoll() {
   const replies = {
-    best: "Many people read it that way. But the Guide only covers some of the world, so a star means \"best of what was looked at\".",
-    looked: "That's what the data shows: stars rank the cooking inside the Guide, and the Guide skips most of the world.",
-    price: "The flow chart agrees: nearly every star goes to a $$$ or $$$$ table."
+    best: "This is many peoples' understanding... but much of the world remains outside the Guide's coverage.",
+    looked: "That's what the data shows: stars rank the cooking inside the Guide, while it skips most of the world.",
+    price: "The flow chart agrees: nearly every star is served to a $$$ or $$$$ table."
   };
+
   const btns = d3.selectAll(".poll button");
-  const pick = v => { btns.classed("on", function () { return this.dataset.vote === v; }); d3.select("#poll-result").text(replies[v] || ""); };
-  btns.on("click", function () { pick(this.dataset.vote); try { localStorage.setItem("michelin-vote", this.dataset.vote); } catch (e) {} });
-  try { const v = localStorage.getItem("michelin-vote"); if (v) pick(v); } catch (e) {}
+  const result = d3.select("#poll-result");
+
+  const pick = v => {
+    btns.classed("on", function () {
+      return this.dataset.vote === v;
+    });
+
+    result.interrupt();
+
+    if (v) {
+      result
+        .text(replies[v])
+        .style("opacity", 0)
+        .transition()
+        .duration(250)
+        .style("opacity", 1);
+    } else {
+      result
+        .transition()
+        .duration(250)
+        .style("opacity", 0)
+        .on("end", function () {
+          d3.select(this).text("");
+        });
+    }
+  };
+
+  btns.on("click", function () {
+    const v = this.dataset.vote;
+    const alreadySelected = d3.select(this).classed("on");
+
+    pick(alreadySelected ? null : v);
+
+    try {
+      if (alreadySelected) {
+        localStorage.removeItem("michelin-vote");
+      } else {
+        localStorage.setItem("michelin-vote", v);
+      }
+    } catch (e) {}
+  });
+
+  try {
+    const saved = localStorage.getItem("michelin-vote");
+    if (saved && replies[saved]) pick(saved);
+  } catch (e) {}
 }
 
 
@@ -1041,5 +1252,65 @@ function setupPoll() {
         `${Math.random() * -5}s`)
       .style("animation-duration", () =>
         `${2 + Math.random() * 4}s`);
+    });
+
+  // ---------- interactive 3D constellation ----------
+  const svgElement = svg.node();
+  const stars = group.selectAll(".constellation-star");
+
+  svgElement.addEventListener("pointermove", event => {
+    const rect = svgElement.getBoundingClientRect();
+
+    const mouseX = (event.clientX - rect.left) / rect.width;
+    const mouseY = (event.clientY - rect.top) / rect.height;
+
+    const tiltY = (mouseX - 0.5) * 16;
+    const tiltX = (0.5 - mouseY) * 16;
+
+    svgElement.style.setProperty("--tilt-x", `${tiltX}deg`);
+    svgElement.style.setProperty("--tilt-y", `${tiltY}deg`);
+
+    stars.each(function () {
+      const star = this;
+      const starRect = star.getBoundingClientRect();
+
+      const starX = starRect.left + starRect.width / 2;
+      const starY = starRect.top + starRect.height / 2;
+
+      const distance = Math.hypot(
+        event.clientX - starX,
+        event.clientY - starY
+      );
+
+      const glow = Math.max(0, 1 - distance / 65);
+
+      d3.select(star)
+        .style(
+          "filter",
+          `drop-shadow(0 0 ${5 + glow * 12}px #E8B44A)`
+        )
+        .style("opacity", 0.6 + glow * 0.4);
+    });
+  });
+
+  svgElement.addEventListener("pointerleave", () => {
+    svgElement.style.setProperty("--tilt-x", "0deg");
+    svgElement.style.setProperty("--tilt-y", "0deg");
+
+    stars
+      .style("filter", null)
+      .style("opacity", null);
+
+        // Spin and sparkle when hovering over the constellation
+  const svgElement = svg.node();
+
+  svgElement.addEventListener("mouseenter", () => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    svgElement.classList.add("spinning");
+  });
+
+  svgElement.addEventListener("mouseleave", () => {
+    svgElement.classList.remove("spinning");
+  });
   });
 })();
